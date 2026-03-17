@@ -4,8 +4,6 @@ export class EndPointResponseInstruction extends Instruction {
     async run(node, prevJob, processor) {
         const { httpContext } = processor.options;
         let result = processor.getParsedValue(node.config.data, node.id, processor.context);
-        console.log('type: ', typeof result);
-
         if (httpContext) {
             if (typeof result === 'string') {
                 try {

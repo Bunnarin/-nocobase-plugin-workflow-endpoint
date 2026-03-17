@@ -1,4 +1,5 @@
-import { Trigger } from '@nocobase/plugin-workflow/client';
+import { Trigger, getCollectionFieldOptions, useGetDataSourceCollectionManager } from '@nocobase/plugin-workflow/client';
+import { useCompile } from '@nocobase/client';
 
 export class EndPointTrigger extends Trigger {
     type = 'endpoint';
@@ -6,7 +7,34 @@ export class EndPointTrigger extends Trigger {
     description = 'Expose a workflow as an API endpoint.';
     sync = true;
 
-    useVariables(config) {
+    useVariables(config, options) {
+        const compile = useCompile();
+        const collectionManager = useGetDataSourceCollectionManager('main');
+
+        const userFields = getCollectionFieldOptions({
+            appends: ['user', 'user.roles'],
+            ...options,
+            fields: [
+                {
+                    collectionName: 'users',
+                    name: 'user',
+                    type: 'hasOne',
+                    target: 'users',
+                    uiSchema: {
+                        title: 'User',
+                    },
+                },
+                {
+                    name: 'roleName',
+                    uiSchema: {
+                        title: 'Role',
+                    },
+                },
+            ],
+            compile,
+            collectionManager,
+        });
+
         return [
             {
                 label: 'Request Data',
@@ -30,14 +58,7 @@ export class EndPointTrigger extends Trigger {
                     }
                 ]
             },
-            {
-                label: 'User',
-                value: 'user',
-            },
-            {
-                label: 'Role',
-                value: 'roleName',
-            }
+            ...userFields
         ];
     }
 }
