@@ -9,26 +9,34 @@ export class EndPointTrigger extends Trigger {
     useVariables(config) {
         return [
             {
-                label: 'Context',
-                value: '',
+                label: 'Request Data',
+                value: 'data',
                 children: [
                     {
                         label: 'Request Body',
                         value: 'body',
                     },
                     {
-                        label: 'Query Params',
-                        value: 'query',
+                        label: 'Method',
+                        value: 'method',
                     },
                     {
-                        label: 'URL Params',
-                        value: 'params',
+                        label: 'URL',
+                        value: 'url',
                     },
                     {
                         label: 'Headers',
                         value: 'headers',
                     }
                 ]
+            },
+            {
+                label: 'User',
+                value: 'user',
+            },
+            {
+                label: 'Role',
+                value: 'roleName',
             }
         ];
     }

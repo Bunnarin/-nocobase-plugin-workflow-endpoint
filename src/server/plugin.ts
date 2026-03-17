@@ -4,75 +4,78 @@ import { EndPointTrigger } from './EndPointTrigger';
 import { EndPointResponseInstruction } from './EndPointResponseInstruction';
 
 export class PluginWorkflowEndpointServer extends Plugin {
+  constructor(app: any, options: any) {
+    super(app, options);
+    console.log('[WorkflowEndpoint Server] Plugin instantiated');
+  }
   async load() {
-    const workflowPlugin = this.pm.get(WorkflowPlugin);
+    console.log('[WorkflowEndpoint Server] Plugin load started');
+    try {
+      const workflowPlugin = this.pm.get(WorkflowPlugin);
+      console.log('[WorkflowEndpoint Server] Retrieved WorkflowPlugin:', !!workflowPlugin);
 
-    // 1. Register the trigger type
-    workflowPlugin.registerTrigger(EndPointTrigger.TYPE, EndPointTrigger);
+      // 1. Register the trigger type
+      workflowPlugin.registerTrigger(EndPointTrigger.TYPE, EndPointTrigger);
+      console.log(`[WorkflowEndpoint Server] Registered Trigger: ${EndPointTrigger.TYPE}`);
 
-    // 2. Register the response instruction
-    workflowPlugin.registerInstruction('workflow-endpoint-response', EndPointResponseInstruction);
+      // 2. Register the response instruction
+      workflowPlugin.registerInstruction('workflow-endpoint-response', EndPointResponseInstruction);
+      console.log('[WorkflowEndpoint Server] Registered Instruction: workflow-endpoint-response');
 
-    // 3. Define the resource for external calls
-    this.app.resourceManager.define({
-      name: 'workflows.endpoint',
-      actions: {
-        execute: async (ctx, next) => {
-          const { id: key } = ctx.action.params;
+      // 3. Define the resource for external calls
+      this.app.resourceManager.define({
+        name: 'workflows.endpoint',
+        actions: {
+          execute: async (ctx, next) => {
+            const { title } = ctx.action.params;
 
-          if (!key)
-            return ctx.throw(400, 'Workflow key is required');
+            if (!title)
+              return ctx.throw(400, 'Workflow title is required');
 
-          // Find the active workflow with this key and type 'endpoint'
-          const workflowRepo = this.db.getRepository('workflows');
-          const workflow = await workflowRepo.findOne({
-            filter: {
-              key,
-              type: 'endpoint',
-              enabled: true
-            }
-          });
+            // Find the active workflow with this key and type 'endpoint'
+            const workflowRepo = this.db.getRepository('workflows');
+            const workflow = await workflowRepo.findOne({
+              filter: {
+                title,
+                type: 'endpoint',
+                enabled: true
+              }
+            });
 
-          if (!workflow)
-            return ctx.throw(404, 'Workflow not found or not enabled');
+            if (!workflow)
+              return ctx.throw(404, 'Workflow not found or not enabled');
 
-          // Execute the workflow synchronously
-          // We pass context items so the workflow can use them
-          const result = await workflowPlugin.trigger(workflow, {
-            body: ctx.request.body,
-            query: ctx.request.query,
-            params: ctx.params,
-            headers: ctx.headers
-          }, {
-            httpContext: ctx,
-            manually: true // Ensure synchronous execution if possible
-          });
+            // For public endpoints, auth middleware skips the token check.
+            // Manually resolve the user from the token if one is provided.
+            await workflowPlugin.trigger(workflow, {
+              data: {
+                body: ctx.request.body,
+                url: ctx.request.url,
+                headers: ctx.request.headers,
+                method: ctx.request.method,
+              },
+              user: await ctx.auth.check().catch(() => null),
+              roleName: ctx.request.headers['x-role'],
+            }, {
+              httpContext: ctx,
+              manually: true // Ensure synchronous execution if possible
+            });
 
-          // If the workflow hasn't set the response body via 'workflow-endpoint-response' node,
-          // we can return the overall workflow result or a default success message.
-          if (ctx.body === undefined || ctx.body === null) {
-            ctx.body = result?.execution?.result || { success: true };
+            // If the workflow hasn't set the response body via 'workflow-endpoint-response' node,
+            // we can return the overall workflow result or a default success message.
+            if (!ctx.body)
+              ctx.body = { success: true };
           }
         }
-      }
-    });
+      });
 
-    // 4. Custom friendlier route
-    this.app.use(async (ctx, next) => {
-      if (ctx.path.startsWith('/api/workflow-endpoint/') && (ctx.method === 'POST' || ctx.method === 'GET')) {
-        const key = ctx.path.replace('/api/workflow-endpoint/', '');
-        if (key) {
-          ctx.action = { params: { id: key } } as any;
-          return this.app.resourceManager.execute({
-            resource: 'workflows.endpoint',
-            action: 'execute'
-          }, ctx, next);
-        }
-      }
-      return next();
-    });
-
-    this.app.acl.allow('workflows.endpoint', 'execute', 'public');
+      this.app.acl.allow('workflows.endpoint', 'execute', 'public');
+      console.log('[WorkflowEndpoint Server] ACL allowed for workflows.endpoint execute public');
+      console.log('[WorkflowEndpoint Server] Plugin load completed successfully');
+    } catch (err) {
+      console.error('[WorkflowEndpoint Server] Error during plugin load:', err);
+      throw err;
+    }
   }
 }
 
